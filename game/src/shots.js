@@ -1,79 +1,168 @@
-// The screenshot scenes behind ?shot=start|play|end. Each one plays the real rules forward from a
-// fresh world for a fixed number of steps, steered by a simple autopilot (look ahead each way the
-// paddle could move, keep clear of blocks, chase the lowest coin when that is safe), so the frame
-// is what a short game really looks like and the same seed always gives the same frame.
-import { FIELD, PLAYER, STEP } from './config.js';
-import { EVENT_OVER, KIND_BLOCK } from './world.js';
-import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
+// Deterministic scenes behind ?shot=map|start|scan|end. They use the real world objects and HUD,
+// placing the ship, log, scan charge, toast and score where the best frame of a real run would be.
 
-const START_SECONDS = 5;
-const PLAY_SECONDS = 26;
-const END_LIMIT_SECONDS = 600;
-/**
- * How far ahead, in seconds, the autopilot checks each way it could move: the play scene's pilot
- * looks well ahead and keeps all its lives; the end scene's looks only a moment ahead, so it is
- * caught out once the blocks speed up, as a hurried player is.
- */
-const HORIZON_PLAY = 0.7;
-const HORIZON_END = 0.25;
-const SAMPLE = 1 / 30;
-const DIRECTIONS = [0, -1, 1];
-/** Extra room, each side, it keeps between the paddle and a block. */
-const MARGIN = 10;
+import { SCAN, SHIP, STATION, STEP } from './config.js';
+import { resetShip, updateShip } from './ship.js';
+import { launchRun, resetWorld, snapCamera, STATUS_ENDED, STATUS_PLAYING } from './world.js';
 
-/** Seconds until moving in `direction` (-1, 0, 1) runs the paddle into a block; Infinity when it never does. */
-function timeToHit(state, direction, horizon) {
-  const player = state.player;
-  for (let t = SAMPLE; t <= horizon; t += SAMPLE) {
-    const x = Math.min(FIELD.width - player.width, Math.max(0, player.x + direction * PLAYER.speed * t));
-    for (let index = 0; index < state.items.length; index += 1) {
-      const item = state.items[index];
-      if (!item.active || item.kind !== KIND_BLOCK) continue;
-      const y = item.y + item.speed * t;
-      if (y + item.height > player.y && y < player.y + player.height && item.x < x + player.width + MARGIN && item.x + item.width > x - MARGIN) return t;
-    }
-  }
-  return Infinity;
+const INTRO_ENTRY = {
+  kind: 'departure',
+  worldId: 'station',
+  name: 'KESTREL STATION',
+  lore: 'Survey launch logged. Eight worlds wait in the outer field.',
+  effectText: 'SURVEY OPEN',
+};
+
+function discoveryEntry(world, effectText, lore = world.lore) {
+  return {
+    kind: 'discovery',
+    worldId: world.id,
+    name: world.name.toUpperCase(),
+    lore,
+    effectText,
+  };
 }
 
-/** Of the safe ways to move, the one toward the lowest coin (or the centre); else the one that is hit last. */
-function autopilot(state, horizon) {
-  const player = state.player;
-  let coin = null;
-  for (let index = 0; index < state.items.length; index += 1) {
-    const item = state.items[index];
-    if (item.active && item.kind !== KIND_BLOCK && (coin === null || item.y > coin.y)) coin = item;
-  }
-  const target = coin === null ? FIELD.width / 2 : coin.x + coin.width / 2;
-  const centre = player.x + player.width / 2;
-  const wanted = target > centre + 8 ? 1 : target < centre - 8 ? -1 : 0;
-  let best = wanted;
-  let bestTime = timeToHit(state, wanted, horizon);
-  for (let index = 0; index < DIRECTIONS.length && bestTime !== Infinity; index += 1) {
-    const time = timeToHit(state, DIRECTIONS[index], horizon);
-    if (time > bestTime) {
-      bestTime = time;
-      best = DIRECTIONS[index];
-    }
-  }
-  return best;
+function prepare(state) {
+  resetWorld(state);
+  launchRun(state);
+  state.titleFade = 0;
 }
 
-/**
- * Set `world` to the named scene (start, play or end; any other name is start) and return the
- * screen to draw over it and the best score to show.
- */
-export function stageShot(name, world) {
-  world.reset();
-  if (name !== 'play' && name !== 'end') {
-    for (let index = 0; index < START_SECONDS / STEP; index += 1) world.step(STEP, 0, true);
-    return { screen: SCREEN_TITLE, best: 0 };
+function seedFlightTrail(state, length) {
+  const ship = state.ship;
+  for (let index = 0; index < ship.trail.length; index += 1) {
+    const point = ship.trail[index];
+    point.x = ship.x - Math.cos(ship.angle) * index * (length / ship.trail.length);
+    point.y = ship.y - Math.sin(ship.angle) * index * (length / ship.trail.length);
+    point.life = Math.max(0, 0.75 - index * 0.021);
   }
-  const limit = name === 'end' ? END_LIMIT_SECONDS : PLAY_SECONDS;
-  const horizon = name === 'end' ? HORIZON_END : HORIZON_PLAY;
-  for (let index = 0; index < limit / STEP; index += 1) {
-    if (world.step(STEP, autopilot(world.state, horizon), false) & EVENT_OVER) break;
+  const random = state.random;
+  for (const particle of ship.particles) {
+    const back = ship.angle + Math.PI + (random() - 0.5) * 0.72;
+    const distance = 9 + random() * 64;
+    particle.x = ship.x + Math.cos(back) * distance;
+    particle.y = ship.y + Math.sin(back) * distance;
+    particle.vx = 0;
+    particle.vy = 0;
+    particle.maxLife = 0.34 + random() * 0.35;
+    particle.life = particle.maxLife * (0.12 + random() * 0.55);
+    particle.size = 0.8 + random() * 1.8;
   }
-  const over = world.state.lives === 0;
-  return { screen: over ? SCREEN_OVER : SCREEN_PLAY, best: world.state.score };
+}
+
+function stageMap(state) {
+  prepare(state);
+  state.timeLeft = 176.8;
+  state.elapsed = 2.6;
+  const ship = state.ship;
+  resetShip(ship, STATION.x - 118, STATION.y + 4, Math.PI);
+  for (let step = 0; step < 42; step += 1) {
+    updateShip(ship, { turn: 0, thrust: true, brake: false, boost: false }, STEP, state.random);
+  }
+  ship.fuel = 94.6;
+  state.log.push({
+    kind: 'system',
+    worldId: 'station',
+    name: 'SURVEY BRIEF',
+    lore: 'Six discoveries open the docking seal. Kestrel clock: three minutes.',
+    effectText: '180 SEC',
+  });
+  state.scanTarget = null;
+  state.dockPrompt = false;
+  snapCamera(state);
+  state.camera.x = ship.x - 38;
+  state.camera.y = ship.y - 80;
+}
+
+function stageScan(state) {
+  prepare(state);
+  state.timeLeft = 134.4;
+  state.elapsed = 46.2;
+  state.discoveryCount = 2;
+  state.relicCount = 1;
+  const veyra = state.worlds.find((world) => world.id === 'veyra');
+  const khepri = state.worlds.find((world) => world.id === 'khepri');
+  const ossuary = state.worlds.find((world) => world.id === 'ossuary');
+  veyra.scanned = true;
+  khepri.scanned = true;
+  state.log.push(discoveryEntry(veyra, 'FUEL CACHE +18'));
+  state.log.push(discoveryEntry(khepri, 'RELIC RECOVERED +50'));
+
+  const ship = state.ship;
+  resetShip(ship, ossuary.x - 143, ossuary.y + 7, 0.026);
+  ship.vx = 13;
+  ship.vy = -1;
+  ship.fuel = 72.8;
+  seedFlightTrail(state, 62);
+
+  state.scan.worldId = 'ossuary';
+  state.scan.progress = SCAN.seconds * 0.51;
+  state.scan.holding = true;
+  state.scanTarget = { id: ossuary.id, name: ossuary.name, radius: ossuary.radius, x: ossuary.x, y: ossuary.y };
+  state.toast = {
+    title: 'KHEPRI',
+    message: 'RELIC RECOVERED +50',
+    lore: khepri.lore,
+    age: 1.15,
+    life: 5.4,
+  };
+  state.dockPrompt = false;
+  snapCamera(state);
+  state.camera.x = ship.x + 38;
+  state.camera.y = ship.y - 8;
+}
+
+function stageEnd(state) {
+  prepare(state);
+  const ids = ['veyra', 'khepri', 'ossuary', 'lodestar', 'thaw', 'nadir'];
+  const effects = ['FUEL CACHE +18', 'RELIC RECOVERED +50', 'CHART FRAGMENT · THE NINTH REVEALED', 'FUEL CACHE +18', 'RELIC RECOVERED +50', 'RELIC RECOVERED +50'];
+  for (let index = 0; index < ids.length; index += 1) {
+    const world = state.worlds.find((item) => item.id === ids[index]);
+    world.scanned = true;
+    state.log.push(discoveryEntry(world, effects[index], world.id === 'ossuary' ? `${world.lore} A ninth orbit is cut into the chart.` : world.lore));
+  }
+  state.discoveryCount = 6;
+  state.relicCount = 3;
+  state.chartCount = 1;
+  state.ninthRevealed = true;
+  const ninth = state.worlds.find((world) => world.id === 'ninth');
+  ninth.hidden = false;
+  state.log.push({
+    kind: 'system',
+    worldId: 'ninth',
+    name: 'THE NINTH',
+    lore: 'A hidden orbit resolves beyond Nadir. The chart has a new edge.',
+    effectText: 'NEW WORLD CHARTED',
+  });
+  state.log.push({
+    kind: 'system',
+    worldId: 'station',
+    name: 'KESTREL STATION',
+    lore: 'Survey closed. The outer field is charted, and the Ninth is on the record.',
+    effectText: 'DOCKING SEALED',
+  });
+  state.timeLeft = 138.2;
+  state.elapsed = 43.4;
+  state.finalTime = 138;
+  state.finalScore = 6 * 10 + 3 * 50 + 138;
+  state.endReason = 'docked';
+  state.status = STATUS_ENDED;
+  state.endAge = 1.4;
+  state.titleFade = 0;
+  resetShip(state.ship, STATION.x + STATION.radius + 27, STATION.y + 4, Math.PI);
+  state.ship.fuel = 41.7;
+  state.camera.x = STATION.x + 34;
+  state.camera.y = STATION.y;
+  state.toast = null;
+  state.scan.worldId = null;
+  state.scan.progress = 0;
+  state.scanTarget = null;
+}
+
+export function stageShot(name, state) {
+  if (name === 'scan') stageScan(state);
+  else if (name === 'end') stageEnd(state);
+  else stageMap(state);
+  return state;
 }

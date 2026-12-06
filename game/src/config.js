@@ -1,61 +1,79 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical area;
-// the renderer scales it to the window, so no rule below depends on the screen size.
+// Shared tuning and palette for STARFALL DRIFT. The map is measured in world pixels; the
+// viewport is a fixed 1280 x 800 logical frame that the renderer scales to the window.
 
-export const FIELD = { width: 1280, height: 720, groundY: 664 };
-
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
+export const VIEW = { width: 1280, height: 800 };
 export const STEP = 1 / 60;
 
-export const PLAYER = {
-  width: 72,
-  height: 24,
-  speed: 560,
-  invulnerable: 1.5,
+export const MAP = { width: 2800, height: 2000, margin: 90 };
+
+export const RUN = {
+  seconds: 180,
+  discoveriesToDock: 6,
 };
 
-export const LIVES = 3;
-
-export const BLOCK = {
-  minWidth: 40,
-  maxWidth: 110,
-  height: 36,
-  speed: 240,
-  speedPerLevel: 30,
-  speedJitter: 90,
-  interval: 0.55,
-  intervalScale: 0.88,
-  minInterval: 0.14,
-  dodgePoints: 1,
+export const STATION = {
+  x: 1300,
+  y: 920,
+  radius: 92,
+  dockRadius: 118,
+  name: 'Kestrel Station',
 };
 
-export const COIN = {
-  size: 24,
-  speed: 190,
-  speedPerLevel: 14,
-  interval: 1.4,
-  intervalJitter: 0.8,
-  points: 10,
+export const SHIP = {
+  radius: 13,
+  acceleration: 205,
+  boostAcceleration: 355,
+  turnRate: 2.85,
+  maxSpeed: 330,
+  boostMaxSpeed: 525,
+  drag: 0.58,
+  fuelCapacity: 100,
+  thrustFuelPerSecond: 1.35,
+  boostFuelPerSecond: 4.9,
+  collisionFuelCost: 6,
+  collisionBounce: 0.58,
 };
 
-/** Seconds of play per level, and the last level: speeds and spawn rates stop growing there. */
-export const LEVEL = { seconds: 12, max: 12 };
+export const SCAN = {
+  seconds: 1.4,
+  rangePad: 92,
+};
 
-/** How many falling things can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 64;
+export const YIELD = {
+  fuel: 18,
+  relic: 50,
+  discovery: 10,
+};
 
 export const PALETTE = {
-  backdrop: '#11141b',
-  sky: '#1b1f2a',
-  ground: '#2a3040',
-  player: '#4fc3f7',
-  block: '#e5534b',
-  coin: '#f2c94c',
-  panel: '#252b38',
-  text: '#eef1f5',
-  muted: '#8b93a3',
+  void: '#040711',
+  deepNavy: '#081021',
+  navy: '#0d1930',
+  navySoft: '#132541',
+  amber: '#ffb454',
+  amberBright: '#ffd995',
+  amberDim: '#b8792f',
+  warm: '#ff8a45',
+  red: '#ff5a62',
+  ink: '#edf2fb',
+  muted: '#8492ad',
+  faint: '#52617c',
+  panel: 'rgba(7, 13, 26, 0.84)',
+  panelSolid: '#070d1a',
+  line: 'rgba(255, 180, 84, 0.22)',
 };
 
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+export const FONT = {
+  sans: '"Trebuchet MS", "Segoe UI", system-ui, sans-serif',
+  mono: 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace',
+};
 
-/** Where the best score is kept between visits (this browser only). */
-export const BEST_KEY = 'block-dodger.best';
+export const HUD = {
+  logX: 954,
+  logY: 82,
+  logWidth: 302,
+  logHeight: 642,
+};
+
+export const END_CARD = { x: 176, y: 82, width: 928, height: 636 };
+export const RESTART_BUTTON = { x: 488, y: 632, width: 304, height: 54 };
